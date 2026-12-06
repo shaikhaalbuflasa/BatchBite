@@ -28,13 +28,14 @@ Same as the main README: start `backend/server.js` (port 3000), then `frontend/d
 | `PUT /orders/:id/status` | Confirmed → Preparing → Ready (backend rejects skipped steps and Collected) |
 | `POST /orders/:id/delay` | Delay notice with a reason, sent to the customer |
 | `GET /production/preparation-groups` | Same product and variant grouped across orders |
-| `GET/POST /productionTasks`, `PUT /productionTasks/:id/complete`, `PUT /productionTasks/:id/priority`, `DELETE /productionTasks/:id` | Production tasks |
+| `GET/POST /productionTasks`, `PUT /productionTasks/:id/complete`, `PUT /productionTasks/:id/reopen`, `PUT /productionTasks/:id/priority`, `DELETE /productionTasks/:id` | Production tasks |
 | `POST /pickup/verify` | Pickup code check; marks the order Collected |
 | `GET /ingredients`, `GET /recipes`, `GET /recipes/:id/calculate?quantity=N` | Inventory, recipes, requirement and purchasing list calculation |
 | `POST /ingredients`, `PUT /ingredients/:id/stock` | Business Owner only: add ingredient, set stock |
 | `GET /notifications`, `PUT /notifications/:id/read` | Notifications |
 
 ## Rules kept
+- Production tasks work both ways (Phase 3): **Complete** moves a task to Completed with the time, and **Mark as pending** (`PUT /productionTasks/:id/reopen`) moves it back to Pending and clears the time. The priority list and Complete button come back after the undo. Completed tasks are greyed out with a tick and can be deleted.
 - Kitchen Staff only see the next valid status step; the backend decides. Stock is never reduced by hand: the backend reserves ingredients when an order is placed and consumes them when the order moves to Preparing.
 - Business Owner stock tools are hidden from Kitchen Staff, and the backend also refuses them (HTTP 403).
 - Every button is disabled while its request runs, so a double click sends one request. After each change the page reloads the data from the backend.

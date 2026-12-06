@@ -76,7 +76,9 @@ textarea {
 /* tables */
 .table-wrap + .card, .card + .table-wrap { margin-top: 1rem; }
 td.num, th.num { text-align: right; white-space: nowrap; }
-tr.is-done td { color: var(--muted); }
+tr.is-done td { color: var(--muted); background: rgba(0, 0, 0, 0.03); }
+tr.is-done td strong { font-weight: 500; text-decoration: line-through; }
+.task-tick { color: #2e7d4f; font-weight: 700; }
 tr.is-short td { background: #fff6f5; }
 .ok { color: var(--success-ink); font-weight: 600; }
 .short { color: var(--danger); font-weight: 600; }
