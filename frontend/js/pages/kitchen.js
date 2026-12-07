@@ -52,6 +52,7 @@
 
   /* ---------------- helpers ---------------- */
 
+  // Finds the customer ID of an order from the preparation groups (the kitchen orders list does not include it).
   function customerFor(orderId) {
     for (const group of state.groups) {
       const entry = group.orders.find(o => o.orderId === orderId);
@@ -60,15 +61,18 @@
     return null;
   }
 
+  // Builds the short pickup text shown on an order card, e.g. "Pickup 2026-12-19, 10:00–11:00".
   function pickupText(order) {
     if (!order.pickupDate) return 'Pickup slot not set';
     return 'Pickup ' + order.pickupDate + (order.pickupStartTime ? ', ' + order.pickupStartTime + '–' + order.pickupEndTime : '');
   }
 
+  // Shows "You" for the signed-in user, otherwise "Staff #id".
   function staffLabel(id) {
     return id === me.id ? 'You' : 'Staff #' + id;
   }
 
+  // Shows an error message inside one section when its data could not be loaded.
   function sectionError(target, colspan, err) {
     const text = UI.escape(err.message || 'Could not load this section.');
     if (colspan) target.innerHTML = '<tr><td colspan="' + colspan + '" class="empty">' + text + '</td></tr>';
@@ -77,6 +81,7 @@
 
   /* ---------------- loading ---------------- */
 
+  // Loads orders, preparation groups and tasks from the backend, then redraws every section (called after every change).
   async function loadAll() {
     UI.setBusy(els.refresh, true, 'Refreshing...');
     const [orders, groups, tasks] = await Promise.allSettled([
@@ -104,6 +109,7 @@
 
   /* ---------------- overview ---------------- */
 
+  // Fills the overview counts: orders per stage, pending tasks and high-priority pending tasks.
   function renderStats() {
     const count = status => state.orders.filter(o => o.status === status).length;
     const pending = state.tasks.filter(t => t.status === 'Pending');
@@ -116,6 +122,7 @@
 
   /* ---------------- order board ---------------- */
 
+  // Builds one order card (items, notes, pickup time) with only the next valid action button.
   function orderCard(order) {
     const customerId = customerFor(order.orderId);
     const next = NEXT_STEP[order.status];
@@ -140,6 +147,7 @@
     '</article>';
   }
 
+  // Draws the three board columns: Confirmed, Preparing and Ready for pickup.
   function renderBoard() {
     const columns = [
       { status: 'Confirmed', title: 'Confirmed', empty: 'No new orders to start.' },
@@ -159,6 +167,7 @@
     }).join('');
   }
 
+  // Moves an order to its next status (asks for confirmation before "Ready", because the customer gets notified).
   async function advanceOrder(button) {
     const orderId = Number(button.dataset.id);
     const status = button.dataset.status;
@@ -180,6 +189,7 @@
     await loadAll();
   }
 
+  // Opens the delay pop-up; a reason is required and is sent to the customer as a notification.
   async function reportDelay(orderId) {
     const result = await UI.modal({
       title: 'Report a delay for order #' + orderId,
@@ -205,6 +215,7 @@
     }
   }
 
+  // One click handler for all board buttons (Start preparing / Mark ready / Report delay).
   els.board.addEventListener('click', event => {
     const button = event.target.closest('button[data-action]');
     if (!button || button.disabled) return;
@@ -214,6 +225,7 @@
 
   /* ---------------- preparation groups ---------------- */
 
+  // Draws the preparation groups table (same product and variant grouped, with total quantity and customer notes).
   function renderGroups() {
     if (!state.groups.length) {
       els.groups.innerHTML = '<tr><td colspan="5" class="empty">No active orders to group.</td></tr>';
@@ -232,6 +244,7 @@
 
   /* ---------------- production tasks ---------------- */
 
+  // Fills the order drop-down of the task form with orders that are still Confirmed or Preparing.
   function renderTaskOrderOptions() {
     const open = state.orders.filter(o => o.status === 'Confirmed' || o.status === 'Preparing');
     const current = els.taskOrder.value;
@@ -241,6 +254,7 @@
     if (current && open.some(o => String(o.orderId) === current)) els.taskOrder.value = current;
   }
 
+  // Draws the production task table: pending tasks first by priority, completed tasks greyed out with a tick and an undo button.
   function renderTasks() {
     if (!state.tasks.length) {
       els.tasks.innerHTML = '<tr><td colspan="6" class="empty">No production tasks yet. Add one above.</td></tr>';
@@ -256,6 +270,7 @@
         ? '<select class="mini-select" data-action="priority" data-id="' + task.id + '" aria-label="Priority for ' + E(task.name) + '">' +
             PRIORITIES.map(p => '<option' + (p === task.priority ? ' selected' : '') + '>' + p + '</option>').join('') + '</select>'
         : '<span class="pri pri-' + E(task.priority) + '">' + E(task.priority) + '</span>';
+      // Pending tasks: Complete + Delete. Completed tasks: Mark as pending (undo) + Delete, with the finish time.
       const actions = pending
         ? '<div class="actions"><button type="button" class="btn btn-primary btn-sm" data-action="complete" data-id="' + task.id + '">Complete</button>' +
           '<button type="button" class="btn btn-danger-ghost btn-sm" data-action="delete" data-id="' + task.id + '">Delete</button></div>'
@@ -263,7 +278,7 @@
           '<button type="button" class="btn btn-ghost btn-sm" data-action="reopen" data-id="' + task.id + '">Mark as pending</button>' +
           '<button type="button" class="btn btn-danger-ghost btn-sm" data-action="delete" data-id="' + task.id + '">Delete</button></div>';
       return '<tr' + (pending ? '' : ' class="is-done"') + '>' +
-        '<td><strong>' + E(task.name) + '</strong></td>' +
+        '<td>' + (pending ? '' : '<span class="task-tick" aria-hidden="true">&#10003;</span> ') + '<strong>' + E(task.name) + '</strong></td>' +
         '<td>#' + E(task.orderId) + '</td>' +
         '<td>' + E(staffLabel(task.assignedTo)) + '</td>' +
         '<td>' + priority + '</td>' +
@@ -272,6 +287,7 @@
     }).join('');
   }
 
+  // Add task: checks the input first (name, staff ID), then POST /productionTasks; the backend checks the order and staff again.
   els.taskForm.addEventListener('submit', async event => {
     event.preventDefault();
     const button = els.taskForm.querySelector('[type=submit]');
@@ -301,6 +317,7 @@
     }
   });
 
+  // Task buttons: Complete, Mark as pending (undo) and Delete. Each button is disabled while its request runs.
   els.tasks.addEventListener('click', async event => {
     const button = event.target.closest('button[data-action]');
     if (!button || button.disabled) return;
@@ -343,6 +360,7 @@
     }
   });
 
+  // Changing the priority drop-down of a pending task saves it and re-sorts the list.
   els.tasks.addEventListener('change', async event => {
     const select = event.target.closest('select[data-action="priority"]');
     if (!select) return;
@@ -357,6 +375,7 @@
 
   /* ---------------- pickup verification ---------------- */
 
+  // Pickup verification: the backend checks the code is valid, unused and the order is Ready, then marks it Collected.
   els.pickupForm.addEventListener('submit', async event => {
     event.preventDefault();
     const button = els.pickupForm.querySelector('[type=submit]');

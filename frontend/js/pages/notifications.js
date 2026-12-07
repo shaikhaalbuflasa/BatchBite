@@ -13,6 +13,7 @@
   const E = UI.escape;
   const api = (path, options) => Api.request(path, Object.assign({ token: Auth.token() }, options || {}));
 
+  // Label and icon for each notification type.
   const TYPES = {
     OrderConfirmed: { label: 'Order confirmed', icon: '✓' },
     OrderReady: { label: 'Ready for pickup', icon: '★' },
@@ -28,6 +29,7 @@
     refresh: document.getElementById('refresh-btn')
   };
 
+  // Loads the signed-in user's own notifications from the backend.
   async function load() {
     UI.setBusy(els.refresh, true, 'Refreshing...');
     try {
@@ -40,6 +42,7 @@
     }
   }
 
+  // Draws the list (newest first) and the unread count, for the All or Unread tab.
   function render() {
     const unread = state.list.filter(n => !n.isRead).length;
     els.summary.textContent = state.list.length
@@ -76,12 +79,14 @@
     }).join('');
   }
 
+  // Marks one notification as read (the backend only allows this for your own notifications).
   async function markRead(id) {
     await api('/notifications/' + id + '/read', { method: 'PUT' });
     const n = state.list.find(x => x.id === id);
     if (n) n.isRead = true;
   }
 
+  // "Mark as read" button on one notification.
   els.list.addEventListener('click', async event => {
     const button = event.target.closest('button[data-action="read"]');
     if (!button || button.disabled) return;
@@ -95,6 +100,7 @@
     }
   });
 
+  // "Mark all as read": sends one request for each unread notification and reports any that failed.
   els.readAll.addEventListener('click', async () => {
     UI.setBusy(els.readAll, true, 'Saving...');
     const unread = state.list.filter(n => !n.isRead);
@@ -106,6 +112,7 @@
     render();
   });
 
+  // All / Unread tabs.
   document.querySelectorAll('[data-filter]').forEach(tab => {
     tab.addEventListener('click', () => {
       state.filter = tab.dataset.filter;
