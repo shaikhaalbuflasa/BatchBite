@@ -85,7 +85,7 @@ After step 5 above:
 - **Products:** add, edit, hide and delete products with variants, prices, stock, description, ingredients and an **uploaded photo** (resized automatically and shown to customers in Browse Batches) (Shaikha). Each variant can have a **recipe** (ingredients and amounts) entered from the product card; saving a new recipe keeps the old version for orders already placed
 - **Batches:** create batches with an order deadline, pickup date and maximum quantity per product. A batch closes automatically at its deadline or when full (Shaikha)
 - **Catalogue and ordering:** browse open batches, cart, pickup slot choice, simulated card payment, order confirmation, no overselling (Shaikha)
-- **Pickup slots:** Business Owners add pickup times for each batch with a maximum number of orders. Overlapping or duplicate times are refused, and a slot can't be chosen once it is full (Marwa)
+- **Pickup slots:** Business Owners add pickup times for each batch with a maximum number of orders. Overlapping or duplicate times are refused, and a slot can't be chosen once it is full. **Phase 3:** slots can be edited (a booked slot keeps its time, and its maximum can't go below its bookings) and deleted when nobody has booked them yet (Marwa)
 - **My Orders:** Customers see every order with a progress tracker (Confirmed, Preparing, Ready, Collected), change the quantity before the order deadline, cancel a Confirmed order (with a simulated refund) and show a QR pickup code (Marwa)
 - **Kitchen Dashboard:** order list with items and notes, status updates (Confirmed, Preparing, Ready), delay notices, preparation groups, production tasks with priorities (complete and undo), pickup verification, ingredients and recipe calculator, notifications (Aaya)
 - **Owner Dashboard:** Business Owners see all orders for their batches with search and filters, counts by status, revenue and production progress, move orders to Preparing and Ready, and verify a customer's pickup code to mark the order Collected (Marwa)
@@ -116,7 +116,7 @@ All saved data lives in **`backend/data/`** as one JSON file per collection:
 - Payment is simulated. No real card is charged, and the card number is not stored or sent.
 - One order can contain items from one batch only.
 - The pickup code can be scanned or pasted on the Owner Dashboard. There is no camera scanner, so staff paste the code shown under the QR.
-- Pickup slots can't be edited or deleted after they are created (the backend has no route for it).
+- A pickup slot that customers have booked can't be deleted, and its time can't be changed (only its maximum).
 
 ## Project structure
 
