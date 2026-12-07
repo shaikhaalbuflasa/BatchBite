@@ -34,23 +34,30 @@
 
   /* ---------- helpers ---------- */
 
+  // Find the batch and pickup slot an order belongs to
   const batchOf = o => batches.find(b => b.id === o.batchId);
   const slotOf = o => slots.find(s => s.id === o.pickupSlotId);
+  // Active = still waiting to be collected
   const isActive = o => o.status !== 'Collected' && o.status !== 'Cancelled';
+  // "13:30" -> "1:30 PM" for display
   const timeLabel = t => {
     if (!t) return '';
     const [h, m] = String(t).split(':').map(Number);
     return ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + (h >= 12 ? ' PM' : ' AM');
   };
+  // True while the batch is still open and its order deadline hasn't passed (FR-22)
   const beforeCutoff = o => {
     const b = batchOf(o);
     return !!b && b.status === 'Open' && new Date(b.orderDeadline) > new Date();
   };
+  // Same rules as the backend: only Confirmed orders can be cancelled,
+  // and only Confirmed single-item orders before the deadline can be changed
   const canCancel = o => o.status === 'Confirmed';
   const canModify = o => o.status === 'Confirmed' && o.items.length === 1 && beforeCutoff(o);
 
   /* ---------- load ---------- */
 
+  // Fetch this customer's orders plus all batches and slots, then redraw
   async function load() {
     try {
       const [myOrders, allBatches, allSlots] = await Promise.all([
@@ -68,6 +75,7 @@
     }
   }
 
+  // The four boxes at the top: active, ready, collected, cancelled
   function renderStats() {
     const count = s => orders.filter(o => o.status === s).length;
     statsEl.innerHTML = [
@@ -80,6 +88,7 @@
 
   /* ---------- render ---------- */
 
+  // Draw the order cards for the chosen filter (Active / Past / All) and wire up their buttons
   function render() {
     let shown = orders;
     if (filter === 'active') shown = orders.filter(isActive);
@@ -103,6 +112,7 @@
     }));
   }
 
+  // Progress bar Confirmed -> Preparing -> Ready -> Collected, with the time of each step (FR-14)
   function trackerHtml(o) {
     if (o.status === 'Cancelled') {
       const when = (o.statusHistory || []).find(h => h.status === 'Cancelled');
@@ -118,6 +128,7 @@
     }).join('') + '</ol>';
   }
 
+  // One order card: items, total, pickup time, payment, and only the buttons this order allows
   function orderHtml(o) {
     const b = batchOf(o);
     const s = slotOf(o);
@@ -148,7 +159,7 @@
       '<div class="order-items">' + items +
         '<div class="line"><strong>Total</strong><strong>' + money(o.totalAmount) + '</strong></div></div>' +
       '<div class="order-meta">' +
-        '<div><span>Pickup</span>' + (s ? E(UI.formatDate(s.date)) + ', ' + E(timeLabel(s.startTime)) + ' to ' + E(timeLabel(s.endTime)) : 'Slot #' + o.pickupSlotId) + '</div>' +
+        '<div><span>Pickup</span>' + (s ? E(UI.formatDate(s.date)) + ', ' + E(timeLabel(s.startTime)) + ' to ' + E(timeLabel(s.endTime)) : 'Pickup slot no longer listed') + '</div>' +
         '<div><span>Payment</span>' + (o.status === 'Cancelled' ? 'Refunded (simulated)' : E(o.paymentStatus || 'Paid (Simulated)')) + '</div>' +
         (b && o.status === 'Confirmed' ? '<div><span>Change by</span>' + E(UI.formatDate(b.orderDeadline, true)) + '</div>' : '') +
       '</div>' +
@@ -159,6 +170,8 @@
 
   /* ---------- actions ---------- */
 
+  // Cancel after the customer confirms; the backend releases the batch place,
+  // the pickup slot and the ingredients, and records a simulated refund (FR-11)
   async function cancelOrder(order, button) {
     const yes = await UI.confirm({
       title: 'Cancel order #' + order.id + '?',
@@ -179,6 +192,7 @@
     }
   }
 
+  // Change the quantity in a pop-up; the backend re-checks the deadline and stock (FR-22)
   async function modifyOrder(order, button) {
     const item = order.items[0];
     let newQuantity = item.quantity;
@@ -230,6 +244,7 @@
       (diff < 0 ? ' (refund ' + money(-diff) + ', simulated)' : diff > 0 ? ' (extra ' + money(diff) + ', simulated)' : '');
   });
 
+  // Turn the pickup code into a QR image (uses the qrcode library in js/vendor)
   function qrImage(text) {
     const qr = qrcode(0, 'M');
     qr.addData(text);
@@ -237,6 +252,7 @@
     return qr.createDataURL(8, 2);
   }
 
+  // Pop-up with the QR code, the pickup time and a Copy code button (FR-25)
   function showQr(order) {
     const s = slotOf(order);
     UI.modal({
@@ -262,6 +278,7 @@
 
   /* ---------- filters ---------- */
 
+  // Filter chips and the Refresh button
   document.querySelectorAll('[data-filter]').forEach(chip => chip.addEventListener('click', () => {
     filter = chip.dataset.filter;
     document.querySelectorAll('[data-filter]').forEach(c => c.setAttribute('aria-pressed', String(c === chip)));

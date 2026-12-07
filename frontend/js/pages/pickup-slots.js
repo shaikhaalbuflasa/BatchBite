@@ -8,7 +8,14 @@
  *   GET  /batches            - the owner's batches (pickup date comes from the batch)
  *   GET  /pickupSlots        - all slots; filtered to this owner
  *   POST /pickupSlots        - create a slot { ownerId, batchId, date, startTime, endTime, maxOrders }
+ *   PUT  /pickupSlots/:id    - edit a slot { startTime, endTime, maxOrders } (Phase 3)
+ *   DELETE /pickupSlots/:id  - delete a slot with no bookings (Phase 3)
  *   GET  /owners/:id/orders  - orders booked into each slot
+ *
+ * Phase 3 improvement: slots can now be edited and deleted.
+ *   - A slot with no bookings can have its time, its maximum, or both changed, or be deleted.
+ *   - A booked slot keeps its time (customers were told it), but its maximum can
+ *     change as long as it is not lower than the orders already booked.
  */
 (async () => {
   const me = await Auth.requireRole(['BusinessOwner']);
@@ -33,18 +40,23 @@
 
   /* ---------- helpers ---------- */
 
+  // "13:30" -> 810, so times can be compared as numbers
   const toMinutes = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+  // "13:30" -> "1:30 PM" for display
   const timeLabel = t => {
     const [h, m] = String(t).split(':').map(Number);
     const suffix = h >= 12 ? 'PM' : 'AM';
     return ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + ' ' + suffix;
   };
   const batchById = id => batches.find(b => b.id === id);
+  // A slot is full once its booked orders reach its maximum (FR-13)
   const isFull = s => (s.reservedOrders || 0) >= s.maxOrders;
+  // Orders in a slot that still need collecting (cancelled ones don't count)
   const activeOrdersIn = slotId => orders.filter(o => o.pickupSlotId === slotId && o.status !== 'Cancelled');
 
   /* ---------- load ---------- */
 
+  // Fetch this owner's batches, slots and orders, then redraw the whole page
   async function load() {
     listEl.innerHTML = '<p class="loading">Loading...</p>';
     try {
@@ -67,6 +79,7 @@
 
   /* ---------- form ---------- */
 
+  // Fill the batch list in the form; if there are no batches, explain what to do first
   function renderForm() {
     const previous = batchSelect.value;
     if (!batches.length) {
@@ -90,13 +103,16 @@
       batches.map(b => '<option value="' + b.id + '">' + E(b.name) + '</option>').join('');
   }
 
+  // The pickup date always comes from the chosen batch, so it is copied in here
   function syncDate() {
     const b = batchById(Number(batchSelect.value));
     dateInput.value = b ? String(b.pickupDate).slice(0, 10) : '';
   }
   batchSelect.addEventListener('change', syncDate);
 
-  function validate(data) {
+  // Input rules for the add form. Returns { ok: true } or the error and the field to show it under.
+  // excludeId is used when editing, so a slot is not compared with itself.
+  function validate(data, excludeId) {
     if (!data.batchId) return { ok: false, error: 'Choose a batch.', field: 'batchId' };
     if (!/^\d{2}:\d{2}$/.test(data.startTime)) return { ok: false, error: 'Enter a start time.', field: 'startTime' };
     if (!/^\d{2}:\d{2}$/.test(data.endTime)) return { ok: false, error: 'Enter an end time.', field: 'endTime' };
@@ -104,7 +120,7 @@
     if (!Number.isInteger(data.maxOrders) || data.maxOrders < 1) return { ok: false, error: 'Enter 1 or more.', field: 'maxOrders' };
     if (data.maxOrders > 500) return { ok: false, error: 'Enter 500 or fewer.', field: 'maxOrders' };
 
-    const sameBatch = slots.filter(s => s.batchId === data.batchId);
+    const sameBatch = slots.filter(s => s.batchId === data.batchId && s.id !== excludeId);
     if (sameBatch.some(s => s.startTime === data.startTime && s.endTime === data.endTime)) {
       return { ok: false, error: 'This batch already has a slot at this time.', field: 'startTime' };
     }
@@ -116,6 +132,7 @@
     return { ok: true };
   }
 
+  // Add slot: check the input, send it once, then suggest the next time straight after it
   form.addEventListener('submit', async event => {
     event.preventDefault();
     UI.clearErrors(form);
@@ -155,6 +172,7 @@
 
   /* ---------- summary ---------- */
 
+  // The four boxes at the top: slots, orders booked, spaces left, full slots
   function renderStats() {
     const capacity = slots.reduce((sum, s) => sum + s.maxOrders, 0);
     const booked = slots.reduce((sum, s) => sum + (s.reservedOrders || 0), 0);
@@ -169,6 +187,7 @@
 
   /* ---------- list ---------- */
 
+  // Draw the slots grouped by batch, after applying the batch and availability filters
   function renderList() {
     const batchFilter = filterBatch.value || 'all';
     let shown = slots.slice();
@@ -197,8 +216,13 @@
 
     listEl.querySelectorAll('[data-orders]').forEach(btn =>
       btn.addEventListener('click', () => showOrders(Number(btn.dataset.orders))));
+    listEl.querySelectorAll('[data-edit]').forEach(btn =>
+      btn.addEventListener('click', () => editSlot(Number(btn.dataset.edit))));
+    listEl.querySelectorAll('[data-delete]').forEach(btn =>
+      btn.addEventListener('click', () => deleteSlot(Number(btn.dataset.delete), btn)));
   }
 
+  // One slot card: time, how full it is, and the View orders / Edit / Delete buttons
   function slotHtml(s) {
     const booked = s.reservedOrders || 0;
     const pct = Math.min(100, Math.round(booked / s.maxOrders * 100));
@@ -210,10 +234,15 @@
       '<div class="small">' + booked + ' / ' + s.maxOrders + ' booked ' +
         (isFull(s) ? '<span class="order-status st-Cancelled">Full</span>' : '<span class="muted">(' + (s.maxOrders - booked) + ' left)</span>') +
       '</div>' +
-      (count ? '<button type="button" class="link-btn small" data-orders="' + s.id + '">View ' + count + ' order' + (count > 1 ? 's' : '') + '</button>' : '') +
+      '<div class="slot-actions">' +
+        (count ? '<button type="button" class="link-btn small" data-orders="' + s.id + '">View ' + count + ' order' + (count > 1 ? 's' : '') + '</button>' : '') +
+        '<button type="button" class="link-btn small" data-edit="' + s.id + '">Edit</button>' +
+        (booked === 0 ? '<button type="button" class="link-btn small danger" data-delete="' + s.id + '">Delete</button>' : '') +
+      '</div>' +
     '</div>';
   }
 
+  // Pop-up listing the orders booked into one slot
   function showOrders(slotId) {
     const s = slots.find(x => x.id === slotId);
     const list = activeOrdersIn(slotId);
@@ -225,6 +254,86 @@
       confirmText: 'Close',
       cancelText: 'Back'
     });
+  }
+
+  /* ---------- edit and delete (Phase 3 improvement) ---------- */
+
+  // Edit a slot in a pop-up. If it already has bookings, only the maximum can change.
+  async function editSlot(slotId) {
+    const s = slots.find(x => x.id === slotId);
+    const booked = s.reservedOrders || 0;
+    const locked = booked > 0 ? ' disabled' : '';
+    const result = await UI.modal({
+      title: 'Edit the ' + timeLabel(s.startTime) + ' to ' + timeLabel(s.endTime) + ' slot',
+      message: booked > 0
+        ? 'This slot has ' + booked + ' booking' + (booked > 1 ? 's' : '') + ', so its time stays the same. You can change the maximum (' + booked + ' or more).'
+        : 'No one has booked this slot yet, so you can change its time and maximum.',
+      bodyHtml:
+        '<div class="form-grid">' +
+          '<div class="field"><label for="e-start">Start time</label>' +
+            '<input type="time" id="e-start" name="startTime" value="' + E(s.startTime) + '"' + locked + '>' +
+            '<div class="field-error" data-error-for="startTime"></div></div>' +
+          '<div class="field"><label for="e-end">End time</label>' +
+            '<input type="time" id="e-end" name="endTime" value="' + E(s.endTime) + '"' + locked + '>' +
+            '<div class="field-error" data-error-for="endTime"></div></div>' +
+        '</div>' +
+        '<div class="field"><label for="e-max">Maximum orders in this slot</label>' +
+          '<input type="number" id="e-max" name="maxOrders" min="' + Math.max(1, booked) + '" max="500" value="' + s.maxOrders + '">' +
+          '<div class="field-error" data-error-for="maxOrders"></div></div>',
+      confirmText: 'Save changes',
+      onSubmit: async f => {
+        const data = {
+          batchId: s.batchId,
+          startTime: booked > 0 ? s.startTime : f.startTime.value,
+          endTime: booked > 0 ? s.endTime : f.endTime.value,
+          maxOrders: Number(f.maxOrders.value)
+        };
+        const check = validate(data, s.id);
+        if (!check.ok) return check;
+        if (data.maxOrders < booked) {
+          return { ok: false, error: 'This slot has ' + booked + ' booking' + (booked > 1 ? 's' : '') + ', so enter ' + booked + ' or more.', field: 'maxOrders' };
+        }
+        if (data.startTime === s.startTime && data.endTime === s.endTime && data.maxOrders === s.maxOrders) {
+          return { ok: false, error: 'Nothing has changed.' };
+        }
+        const submit = f.querySelector('[type=submit]');
+        UI.setBusy(submit, true, 'Saving...');           // FR-21: one request per click
+        try {
+          await api('/pickupSlots/' + s.id, { method: 'PUT', body: { startTime: data.startTime, endTime: data.endTime, maxOrders: data.maxOrders } });
+          return { ok: true, value: data };
+        } catch (err) {
+          UI.setBusy(submit, false);
+          return { ok: false, error: err.message };
+        }
+      }
+    });
+    if (result) {
+      const saved = result.value;
+      UI.toast('Pickup slot updated: ' + timeLabel(saved.startTime) + ' to ' + timeLabel(saved.endTime) + ', up to ' + saved.maxOrders + ' orders.');
+      await load();
+    }
+  }
+
+  // Delete a slot after the owner confirms. Only shown for slots with no bookings.
+  async function deleteSlot(slotId, button) {
+    const s = slots.find(x => x.id === slotId);
+    const yes = await UI.confirm({
+      title: 'Delete the ' + timeLabel(s.startTime) + ' to ' + timeLabel(s.endTime) + ' slot?',
+      message: 'Customers will no longer be able to choose this time. This cannot be undone.',
+      confirmText: 'Delete slot',
+      cancelText: 'Keep slot',
+      danger: true
+    });
+    if (!yes) return;
+    UI.setBusy(button, true, 'Deleting...');              // FR-21
+    try {
+      await api('/pickupSlots/' + s.id, { method: 'DELETE' });
+      UI.toast('Pickup slot ' + timeLabel(s.startTime) + ' to ' + timeLabel(s.endTime) + ' deleted.');
+      await load();
+    } catch (err) {
+      UI.toast(err.message, 'error');
+      UI.setBusy(button, false);
+    }
   }
 
   /* ---------- filters ---------- */

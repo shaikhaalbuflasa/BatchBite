@@ -20,6 +20,7 @@
   const E = UI.escape;
   const api = (path, options) => Api.request(path, Object.assign({ token: Auth.token() }, options || {}));
   const money = n => 'BD ' + Number(n || 0).toFixed(2);
+  // The only step each status can move to from this page. Collected is done by Verify pickup.
   const NEXT = { Confirmed: 'Preparing', Preparing: 'Ready' };
 
   const ordersEl = document.getElementById('orders');
@@ -33,15 +34,18 @@
   let report = null;
   let batches = [];
 
+  // "13:30" -> "1:30 PM" for display
   const timeLabel = t => {
     if (!t) return '';
     const [h, m] = String(t).split(':').map(Number);
     return ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + (h >= 12 ? ' PM' : ' AM');
   };
+  // One summary box (number + label)
   const stat = (label, value) => '<div class="stat"><div class="value">' + value + '</div><div class="label">' + label + '</div></div>';
 
   /* ---------- load ---------- */
 
+  // Fetch the owner's orders, the report totals and the batch list, then redraw
   async function load() {
     try {
       const [ownerOrders, ownerReport, allBatches] = await Promise.all([
@@ -63,6 +67,7 @@
     }
   }
 
+  // Status counts on the first row, totals (revenue, items, tasks) on the second (FR-17, FR-27)
   function renderStats() {
     progressEl.innerHTML =
       stat('Confirmed', report.confirmedOrders) +
@@ -80,6 +85,7 @@
 
   /* ---------- orders table ---------- */
 
+  // Apply the search box (order number or customer name), batch filter and status filter
   function filtered() {
     const q = searchEl.value.trim().toLowerCase().replace(/^#/, '');
     const batch = batchEl.value;
@@ -91,6 +97,7 @@
       (!q || String(o.id) === q || String(o.customerName).toLowerCase().includes(q)));
   }
 
+  // Draw the orders table and connect the Mark ... / Verify pickup buttons
   function renderOrders() {
     if (!orders.length) {
       ordersEl.innerHTML = '<div class="card empty">No orders yet. Orders appear here when customers order from your batches.</div>';
@@ -113,6 +120,7 @@
       btn.addEventListener('click', () => verifyPickup(Number(btn.dataset.verify))));
   }
 
+  // One table row; the Action column shows the next allowed step only
   function rowHtml(o) {
     const items = o.items.map(i => E(i.productName) + ' (' + E(i.variantName) + ') &times; ' + i.quantity +
       (i.notes ? '<span class="muted small">Note: ' + E(i.notes) + '</span>' : '')).join('<br>');
@@ -133,6 +141,8 @@
 
   /* ---------- actions ---------- */
 
+  // Move an order one step forward after the owner confirms (FR-14, FR-15).
+  // Preparing takes the ingredients out of stock; Ready sends the customer a notification.
   async function advance(orderId, button) {
     const order = orders.find(o => o.id === orderId);
     const next = NEXT[order.status];
@@ -155,6 +165,8 @@
     }
   }
 
+  // Check the customer's pickup code. A valid code marks its order Collected
+  // and can't be used again (FR-25).
   async function verifyPickup(orderId) {
     const result = await UI.modal({
       title: 'Verify pickup for order #' + orderId,
@@ -188,6 +200,7 @@
 
   /* ---------- filters ---------- */
 
+  // Filters redraw straight away; Refresh reloads from the server
   searchEl.addEventListener('input', renderOrders);
   batchEl.addEventListener('change', renderOrders);
   statusEl.addEventListener('change', renderOrders);
