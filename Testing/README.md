@@ -4,7 +4,7 @@ Each module was tested in Google Chrome with the frontend connected to the team 
 
 | Module | Owner | Test cases | Result |
 |---|---|---|---|
-| Accounts and authentication | Malaak | 29 (TC-01 to TC-29), see `Documentation/Modules/AUTH-MODULE.md` and the Phase 2 report | All pass |
+| Accounts and authentication | Malaak | Phase 3: 53 (AC-01 to AC-53), see `Phase3-Accounts-Authentication.md` (Phase 2: see the Phase 2 report) | All pass |
 | Products, batches and ordering | Shaikha | Phase 3: 26 (PR-01 to PR-26), see `Phase3-Products-Batches-Ordering.md` (Phase 2: 13, see the Phase 2 report) | All pass |
 | Pickup and order management | Marwa | 24 (PO-01 to PO-24), below | All pass |
 | Kitchen dashboard and notifications | Aaya | see `Documentation/Modules/KITCHEN-MODULE.md` | |
