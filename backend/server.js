@@ -1921,6 +1921,64 @@ app.put("/productionTasks/:id/complete", (req, res) => {
 });
 
 
+// Phase 3 fix: completion works both ways.
+// Moves a Completed task back to Pending and clears its completion time,
+// so it can be completed again, re-prioritised or deleted.
+app.put("/productionTasks/:id/reopen", (req, res) => {
+    const loggedInStaff = getLoggedInUser(req);
+
+    if (!loggedInStaff ||
+        (loggedInStaff.role !== "KitchenStaff" &&
+         loggedInStaff.role !== "BusinessOwner")) {
+        return res.status(403).json({
+            error: "Only authorized staff can reopen production tasks"
+        });
+    }
+
+    const tasks = readData("productionTasks");
+    const taskId = Number(req.params.id);
+
+    const task = tasks.find(t => t.id === taskId);
+
+    if (!task) {
+        return res.status(404).json({
+            error: "Task not found"
+        });
+    }
+
+    // A Business Owner may only change tasks that belong to their own batches.
+    if (loggedInStaff.role === "BusinessOwner") {
+        const orders = readData("orders");
+        const batches = readData("batches");
+
+        const order = orders.find(o => o.id === task.orderId);
+        const batch = order
+            ? batches.find(b => b.id === order.batchId)
+            : null;
+
+        if (!batch || batch.ownerId !== loggedInStaff.id) {
+            return res.status(403).json({
+                error: "You can only manage production tasks for your own business"
+            });
+        }
+    }
+
+    // Undoing twice (for example a double click) is refused, so only one change is saved.
+    if (task.status !== "Completed") {
+        return res.status(400).json({
+            error: "Task is already pending"
+        });
+    }
+
+    task.status = "Pending";
+    task.completedAt = null;
+
+    writeData("productionTasks", tasks);
+
+    res.json(task);
+});
+
+
 
 app.delete("/productionTasks/:id", (req, res) => {
     const loggedInStaff = getLoggedInUser(req);
@@ -1960,11 +2018,7 @@ app.delete("/productionTasks/:id", (req, res) => {
         }
     }
 
-    if (task.status === "Completed") {
-        return res.status(400).json({
-            error: "Completed tasks cannot be deleted"
-        });
-    }
+    // Phase 3: completed tasks can be deleted too, like finished items in a to-do list.
 
     const updatedTasks = tasks.filter(t =>
         t.id !== taskId

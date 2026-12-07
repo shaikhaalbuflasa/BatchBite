@@ -28,7 +28,7 @@ Same as the main README: start `backend/server.js` (port 3000), then `frontend/d
 | `PUT /orders/:id/status` | Confirmed → Preparing → Ready (backend rejects skipped steps and Collected) |
 | `POST /orders/:id/delay` | Delay notice with a reason, sent to the customer |
 | `GET /production/preparation-groups` | Same product and variant grouped across orders |
-| `GET/POST /productionTasks`, `PUT /productionTasks/:id/complete`, `PUT /productionTasks/:id/priority`, `DELETE /productionTasks/:id` | Production tasks |
+| `GET/POST /productionTasks`, `PUT /productionTasks/:id/complete`, `PUT /productionTasks/:id/reopen`, `PUT /productionTasks/:id/priority`, `DELETE /productionTasks/:id` | Production tasks (Phase 3: completing works both ways — Complete / Mark as pending; completed tasks can be deleted) |
 | `POST /pickup/verify` | Pickup code check; marks the order Collected |
 | `GET /ingredients`, `GET /recipes`, `GET /recipes/:id/calculate?quantity=N` | Inventory, recipes, requirement and purchasing list calculation |
 | `POST /ingredients`, `PUT /ingredients/:id/stock` | Business Owner only: add ingredient, set stock |

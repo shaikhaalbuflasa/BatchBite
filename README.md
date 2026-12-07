@@ -1,6 +1,8 @@
 # BatchBite
 
-Preorder and production platform for small food businesses (SWEN 360, Phase 2: Core Implementation).
+Preorder and production platform for small food businesses (CMPE460L / SWEN360L, Phase 3: Final Delivery).
+
+Repository: https://github.com/shaikhaalbuflasa/batchbite
 
 Customers browse open production batches, order, and pick a pickup slot. Business owners manage products and batches. Kitchen staff follow the production list. Administrators manage accounts.
 
@@ -65,9 +67,18 @@ After step 5 above:
 5. **Customer:** click **Switch**, then **Log in to another account**. Choose **Customer**, click **Sign up**, create the account and log in. Open **Browse Batches**, add items to the cart, choose a pickup slot and check out.
 6. **Customer:** open **My Orders**. Try **Change quantity**, **Cancel order** on a second order, and **Show pickup code**.
 7. **Business Owner:** click **Switch** and pick the Business Owner. Open **Owner Dashboard**. Mark the order **Preparing**, then **Ready**, then click **Verify pickup** and paste the customer's code. The order becomes **Collected** on both screens.
-8. **Kitchen Staff:** click **Switch**, then **Log in to another account**, choose **Kitchen Staff** and use the login the Business Owner created. Open **Kitchen Dashboard** to move orders through Preparing and Ready, add production tasks with Low, Medium or High priority and mark them complete, and send delay notices. **Notifications** shows each user their order updates.
+8. **Kitchen Staff:** click **Switch**, then **Log in to another account**, choose **Kitchen Staff** and use the login the Business Owner created. Open **Kitchen Dashboard** to move orders through Preparing and Ready, add production tasks with Low, Medium or High priority, mark them complete (and **Mark as pending** to undo), and send delay notices. **Notifications** shows each user their order updates.
 
-## Features in this phase
+## What's new in Phase 3
+
+| Change | Where | Owner |
+|---|---|---|
+| **Phase 2 fix:** completing a production task now works both ways. A completed task shows **Mark as pending**, which moves it back to Pending so it can be completed again, re-prioritised or deleted. Completed task names are crossed out. | Kitchen Dashboard (`PUT /productionTasks/:id/reopen`) | Aaya |
+| **Improvement:** the Create batch form checks that the pickup date is after the order deadline and says so under the field (before, only the server refused it with a general error) | Products & Batches | Shaikha |
+| Comments added to the products, batches and catalogue code (`frontend/js/pages/products.js`, `catalogue.js`) | Code | Shaikha |
+| Repository cleaned up: reports and diagrams moved into clear folders, duplicate and empty files removed, module notes moved to `Documentation/Modules/` | Repository | Shaikha |
+
+## Features
 
 - Register, log in, role-based access (Malaak). Login asks **Who are you?**; Customers and Business Owners can sign up, Kitchen Staff accounts are created by their Business Owner, and **Switch** moves between signed-in accounts in one click
 - Backend API with JSON persistence, orders, stock and ingredient checks (Nehad)
@@ -76,6 +87,7 @@ After step 5 above:
 - **Catalogue and ordering:** browse open batches, cart, pickup slot choice, simulated card payment, order confirmation, no overselling (Shaikha)
 - **Pickup slots:** Business Owners add pickup times for each batch with a maximum number of orders. Overlapping or duplicate times are refused, and a slot can't be chosen once it is full (Marwa)
 - **My Orders:** Customers see every order with a progress tracker (Confirmed, Preparing, Ready, Collected), change the quantity before the order deadline, cancel a Confirmed order (with a simulated refund) and show a QR pickup code (Marwa)
+- **Kitchen Dashboard:** order list with items and notes, status updates (Confirmed, Preparing, Ready), delay notices, preparation groups, production tasks with priorities (complete and undo), pickup verification, ingredients and recipe calculator, notifications (Aaya)
 - **Owner Dashboard:** Business Owners see all orders for their batches with search and filters, counts by status, revenue and production progress, move orders to Preparing and Ready, and verify a customer's pickup code to mark the order Collected (Marwa)
 
 ## Database guide
@@ -97,7 +109,7 @@ All saved data lives in **`backend/data/`** as one JSON file per collection:
 
 **To start again from nothing:** stop the backend, delete `backend/data`, then run `npm start` again. BatchBite creates a fresh `data` folder and asks for a new Administrator.
 
-`backend/data/` holds real accounts and sessions, so it should not be uploaded to GitHub. Add `backend/data/` to a `.gitignore` file.
+`backend/data/` holds real accounts and sessions, so it is never uploaded to GitHub (`backend/.gitignore` already excludes it). A fresh copy starts from the empty files in `backend/data-template/`.
 
 ## Known limitations
 
@@ -106,6 +118,22 @@ All saved data lives in **`backend/data/`** as one JSON file per collection:
 - The pickup code can be scanned or pasted on the Owner Dashboard. There is no camera scanner, so staff paste the code shown under the QR.
 - Pickup slots can't be edited or deleted after they are created (the backend has no route for it).
 
+## Project structure
+
+| Folder | What is in it |
+|---|---|
+| `backend/` | `server.js` (Express server: pages + API), `storage.js` (reads and writes the JSON files), `data-template/` (empty starting data) |
+| `frontend/` | The HTML pages, `css/` styles, `js/` shared code (`api.js`, `auth.js`, `ui.js`) and `js/pages/` (one script per page), `assets/` fonts and images, `tools/` developer scripts |
+| `Design/` | UML diagrams, architecture diagram, activity diagrams, wireframes |
+| `Documentation/` | Phase 1 and Phase 2 reports, requirements, sprint planning, meeting minutes, module notes |
+| `Testing/` | Test cases and results for each module |
+
 ## Team
 
-Products, batches and ordering: Shaikha Albuflasa. Authentication: Malaak. Backend and database: Nehad. Pickup slots and order status: Marwa. Kitchen and notifications: Aaya.
+| Member | Main work |
+|---|---|
+| Shaikha Albuflasa | Scrum Master and repository; products, batches, customer catalogue, cart and checkout |
+| Malaak Abuidrees | Registration, login, roles, account management |
+| Marwa | Pickup slots, My Orders, Owner Dashboard |
+| Aaya Moosa | Kitchen Dashboard, production tasks, ingredients, notifications |
+| Nehad | Backend database (JSON storage), integration, UML diagrams |

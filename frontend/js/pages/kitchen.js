@@ -7,7 +7,8 @@
  * FR-20 Customer notifications (ready and delay notices)      POST /orders/:id/delay    { reason }
  * FR-21 No duplicate submissions (buttons are disabled while a request is running)
  * FR-26 Preparation grouping                                  GET  /production/preparation-groups
- * Production tasks                    GET/POST /productionTasks, PUT .../complete, PUT .../priority, DELETE .../:id
+ * Production tasks                    GET/POST /productionTasks, PUT .../complete, PUT .../reopen (undo), PUT .../priority, DELETE .../:id
+ *   Completing a task works both ways: Complete moves it to Completed, Mark as pending moves it back (Phase 3 fix).
  * FR-25 Pickup verification                                   POST /pickup/verify       { pickupCode }
  *
  * The backend is the authority: after every change the page reloads the data from the server.
@@ -258,7 +259,9 @@
       const actions = pending
         ? '<div class="actions"><button type="button" class="btn btn-primary btn-sm" data-action="complete" data-id="' + task.id + '">Complete</button>' +
           '<button type="button" class="btn btn-danger-ghost btn-sm" data-action="delete" data-id="' + task.id + '">Delete</button></div>'
-        : '<span class="muted small">Done ' + E(UI.formatDate(task.completedAt, true)) + '</span>';
+        : '<div class="actions"><span class="muted small">Done ' + E(UI.formatDate(task.completedAt, true)) + '</span>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-action="reopen" data-id="' + task.id + '">Mark as pending</button>' +
+          '<button type="button" class="btn btn-danger-ghost btn-sm" data-action="delete" data-id="' + task.id + '">Delete</button></div>';
       return '<tr' + (pending ? '' : ' class="is-done"') + '>' +
         '<td><strong>' + E(task.name) + '</strong></td>' +
         '<td>#' + E(task.orderId) + '</td>' +
@@ -309,6 +312,16 @@
       try {
         await api('/productionTasks/' + task.id + '/complete', { method: 'PUT' });
         UI.toast('"' + task.name + '" marked as completed.');
+      } catch (err) { UI.toast(err.message, 'error'); }
+      await loadAll();
+    }
+
+    // Undo a completed task: it goes back to Pending and can be edited again.
+    if (button.dataset.action === 'reopen') {
+      UI.setBusy(button, true, 'Saving...');
+      try {
+        await api('/productionTasks/' + task.id + '/reopen', { method: 'PUT' });
+        UI.toast('"' + task.name + '" moved back to pending.');
       } catch (err) { UI.toast(err.message, 'error'); }
       await loadAll();
     }
