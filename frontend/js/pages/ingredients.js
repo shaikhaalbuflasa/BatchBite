@@ -34,6 +34,7 @@
   const COLS = isOwner ? 6 : 5;
 
   // Round to at most 2 decimals for display (recipes can produce fractions).
+  // Shows a number with at most 2 decimals and thousands separators.
   const fmt = n => {
     const v = Math.round(Number(n) * 100) / 100;
     return v.toLocaleString('en-GB', { maximumFractionDigits: 2 });
@@ -50,6 +51,7 @@
 
   /* ---------------- loading ---------------- */
 
+  // Loads the inventory and recipes from the backend and redraws the page.
   async function loadAll() {
     UI.setBusy(els.refresh, true, 'Refreshing...');
     const [ingredients, recipes] = await Promise.allSettled([api('/ingredients'), api('/recipes')]);
@@ -64,6 +66,7 @@
 
   /* ---------------- inventory ---------------- */
 
+  // Draws the inventory table: available, reserved and free stock (rows with no free stock are highlighted).
   function renderInventory() {
     if (!state.ingredients.length) {
       els.rows.innerHTML = '<tr><td colspan="' + COLS + '" class="empty">No ingredients recorded yet.' +
@@ -85,6 +88,7 @@
     }).join('');
   }
 
+  // Business Owner only: pop-up to set the stock on the shelf; it cannot be lower than the reserved amount.
   async function updateStock(ingredient) {
     const result = await UI.modal({
       title: 'Update stock: ' + ingredient.name,
@@ -117,6 +121,7 @@
     }
   }
 
+  // Opens the stock pop-up when "Update stock" is clicked.
   els.rows.addEventListener('click', event => {
     const button = event.target.closest('button[data-action="stock"]');
     if (!button) return;
@@ -124,6 +129,7 @@
     if (ingredient) updateStock(ingredient);
   });
 
+  // Business Owner only: add a new ingredient (name, unit and starting stock are checked before sending).
   els.addForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (!isOwner) return;
@@ -157,6 +163,7 @@
 
   /* ---------------- recipe calculator ---------------- */
 
+  // Fills the recipe drop-down of the calculator.
   function renderRecipes() {
     const current = els.recipe.value;
     els.recipe.innerHTML = state.recipes.length
@@ -165,6 +172,7 @@
     if (current && state.recipes.some(r => String(r.id) === current)) els.recipe.value = current;
   }
 
+  // Shows the calculator result: required vs free stock for each ingredient, and the purchasing list for any shortage.
   function renderCalculation(calc) {
     const shortages = calc.ingredients.filter(i => i.shortageQuantity > 0);
     const rows = calc.ingredients.map(i => {
@@ -194,6 +202,7 @@
       '</div>';
   }
 
+  // Recipe calculator: needs a recipe and a whole number of 1 or more, then asks the backend to calculate.
   els.calcForm.addEventListener('submit', async event => {
     event.preventDefault();
     const button = els.calcForm.querySelector('[type=submit]');
