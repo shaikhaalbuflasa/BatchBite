@@ -63,3 +63,7 @@ input[type=time], input[type=date] { width: 100%; font: inherit; color: var(--in
 .progress-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; margin: .6rem 0 1.4rem; }
 td .muted { display: block; }
 .status-cell { white-space: nowrap; }
+
+/* Pickup slot buttons: View orders, Edit, Delete (Phase 3) */
+.slot-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .35rem; }
+.link-btn.danger { color: #b42318; }

@@ -701,6 +701,7 @@ app.get("/production/preparation-groups", requireRole("KitchenStaff", "BusinessO
 
 
 
+// My Orders: one customer's own orders, newest first (FR-16)
 app.get("/customers/:id/orders", requireRole("Customer"), (req, res) => {
     if (Number(req.params.id) !== req.loggedInUser.id) {
         return res.status(403).json({
@@ -737,6 +738,7 @@ app.get("/customers/:id/orders", requireRole("Customer"), (req, res) => {
 });
 
 
+// Owner Dashboard and Pickup Slots: every order for this owner's batches, with customer, batch and slot details (FR-17)
 app.get("/owners/:id/orders", requireRole("BusinessOwner"), (req, res) => {
     if (Number(req.params.id) !== req.loggedInUser.id) {
         return res.status(403).json({
@@ -1147,6 +1149,9 @@ res.status(201).json(order);
 });
 
 
+// Move an order one step: Confirmed -> Preparing -> Ready (FR-14, FR-15).
+// Preparing takes the reserved ingredients out of stock; Ready notifies the customer.
+// Collected is only reached through POST /pickup/verify.
 app.put("/orders/:id/status", (req, res) => {
     const staff = getLoggedInUser(req);
 
@@ -1288,6 +1293,8 @@ app.put("/orders/:id/status", (req, res) => {
 });
 
 
+// Customer cancels a Confirmed order (FR-11). Releases the batch quantity,
+// one place in the pickup slot and the reserved ingredients, then notifies the customer.
 app.put("/orders/:id/cancel", (req, res) => {
     const customer = getLoggedInUser(req);
 
@@ -1442,6 +1449,8 @@ writeData("notifications", notifications);
 });
 
 
+// Customer changes the quantity of a Confirmed single-item order before the
+// batch deadline (FR-22). All stock checks run before anything is saved.
 app.put("/orders/:id/modify", (req, res) => {
     const customer = getLoggedInUser(req);
 
@@ -1654,6 +1663,46 @@ app.get("/batches", (req, res) => {
 
 
 
+// ---------------------------------------------------------------------------
+// Pickup slots (Marwa)
+// A Business Owner adds pickup times for each batch. Each slot has a maximum
+// number of orders; customers cannot choose a slot once it is full.
+// Phase 3: slots can be edited and deleted (see PUT and DELETE below).
+// ---------------------------------------------------------------------------
+
+// "13:30" -> 810 minutes after midnight, so times can be compared as numbers
+function slotMinutes(time) {
+    const parts = String(time).split(":").map(Number);
+    return parts[0] * 60 + parts[1];
+}
+
+// Checks a slot's times against the other slots of the same batch.
+// Returns an error message, or null if the times are fine.
+// ignoreId skips the slot being edited so it is not compared with itself.
+function slotTimeProblem(slots, batchId, date, startTime, endTime, ignoreId) {
+    const sameBatch = slots.filter(slot =>
+        slot.batchId === batchId &&
+        slot.date === date &&
+        slot.id !== ignoreId
+    );
+
+    if (sameBatch.some(slot => slot.startTime === startTime && slot.endTime === endTime)) {
+        return "This pickup slot already exists";
+    }
+
+    const overlap = sameBatch.find(slot =>
+        slotMinutes(startTime) < slotMinutes(slot.endTime) &&
+        slotMinutes(slot.startTime) < slotMinutes(endTime)
+    );
+
+    if (overlap) {
+        return "This overlaps the " + overlap.startTime + " to " + overlap.endTime + " slot";
+    }
+
+    return null;
+}
+
+// List all pickup slots and refresh each slot's "isAvailable" flag
 app.get("/pickupSlots", (req, res) => {
     const slots = readData("pickupSlots");
     let changed = false;
@@ -1675,6 +1724,7 @@ app.get("/pickupSlots", (req, res) => {
 });
 
 
+// Create a pickup slot for one of the owner's batches (FR-12)
 app.post("/pickupSlots", (req, res) => {
     const owner = getLoggedInUser(req);
 
@@ -1727,16 +1777,14 @@ app.post("/pickupSlots", (req, res) => {
         });
     }
 
-    const duplicate = slots.some(slot =>
-        slot.batchId === newSlot.batchId &&
-        slot.date === newSlot.date &&
-        slot.startTime === newSlot.startTime &&
-        slot.endTime === newSlot.endTime
+    // Duplicate and overlapping times are refused here too, not only on the page
+    const timeProblem = slotTimeProblem(
+        slots, newSlot.batchId, newSlot.date, newSlot.startTime, newSlot.endTime, null
     );
 
-    if (duplicate) {
+    if (timeProblem) {
         return res.status(400).json({
-            error: "This pickup slot already exists"
+            error: timeProblem
         });
     }
 
@@ -1760,6 +1808,126 @@ app.post("/pickupSlots", (req, res) => {
     writeData("pickupSlots", slots);
 
     res.status(201).json(slot);
+});
+
+
+// Edit a pickup slot (Phase 3 improvement)
+// Body: { startTime, endTime, maxOrders }
+// - Only the owner of the slot can edit it.
+// - Once a customer has booked the slot, its time is locked (customers were
+//   told that time), but the maximum can still change.
+// - The maximum can never be lower than the orders already booked.
+app.put("/pickupSlots/:id", requireRole("BusinessOwner"), (req, res) => {
+    const owner = req.loggedInUser;
+    const slots = readData("pickupSlots");
+    const slotId = Number(req.params.id);
+
+    const slot = slots.find(s => s.id === slotId);
+
+    if (!slot) {
+        return res.status(404).json({
+            error: "Pickup slot not found"
+        });
+    }
+
+    if (slot.ownerId !== owner.id) {
+        return res.status(403).json({
+            error: "You can only edit your own pickup slots"
+        });
+    }
+
+    const startTime = req.body.startTime;
+    const endTime = req.body.endTime;
+    const maxOrders = req.body.maxOrders;
+    const timePattern = /^\d{2}:\d{2}$/;
+
+    if (!timePattern.test(String(startTime)) ||
+        !timePattern.test(String(endTime)) ||
+        startTime >= endTime) {
+        return res.status(400).json({
+            error: "The end time must be after the start time"
+        });
+    }
+
+    if (!Number.isInteger(maxOrders) || maxOrders < 1 || maxOrders > 500) {
+        return res.status(400).json({
+            error: "Maximum orders must be a whole number from 1 to 500"
+        });
+    }
+
+    const booked = slot.reservedOrders || 0;
+    const timeChanged = startTime !== slot.startTime || endTime !== slot.endTime;
+
+    if (booked > 0 && timeChanged) {
+        return res.status(400).json({
+            error: "This slot already has bookings, so its time can't be changed. You can still change the maximum orders."
+        });
+    }
+
+    if (maxOrders < booked) {
+        return res.status(400).json({
+            error: "This slot already has " + booked + " booking" + (booked > 1 ? "s" : "") +
+                ", so the maximum can't be lower than " + booked
+        });
+    }
+
+    const timeProblem = slotTimeProblem(slots, slot.batchId, slot.date, startTime, endTime, slot.id);
+
+    if (timeProblem) {
+        return res.status(400).json({
+            error: timeProblem
+        });
+    }
+
+    slot.startTime = startTime;
+    slot.endTime = endTime;
+    slot.maxOrders = maxOrders;
+    slot.isAvailable = booked < maxOrders;
+
+    writeData("pickupSlots", slots);
+
+    res.json(slot);
+});
+
+
+// Delete a pickup slot (Phase 3 improvement)
+// Only slots with no bookings can be deleted, so no customer loses their pickup time.
+app.delete("/pickupSlots/:id", requireRole("BusinessOwner"), (req, res) => {
+    const owner = req.loggedInUser;
+    const slots = readData("pickupSlots");
+    const orders = readData("orders");
+    const slotId = Number(req.params.id);
+
+    const slot = slots.find(s => s.id === slotId);
+
+    if (!slot) {
+        return res.status(404).json({
+            error: "Pickup slot not found"
+        });
+    }
+
+    if (slot.ownerId !== owner.id) {
+        return res.status(403).json({
+            error: "You can only delete your own pickup slots"
+        });
+    }
+
+    const activeOrders = orders.filter(o =>
+        o.pickupSlotId === slot.id &&
+        o.status !== "Cancelled"
+    );
+
+    if ((slot.reservedOrders || 0) > 0 || activeOrders.length > 0) {
+        return res.status(400).json({
+            error: "This slot has bookings, so it can't be deleted"
+        });
+    }
+
+    writeData("pickupSlots", slots.filter(s => s.id !== slot.id));
+
+    res.json({
+        message: "Pickup slot deleted"
+    });
 });
 
 
@@ -2828,6 +2996,7 @@ app.post("/batches", requireRole("BusinessOwner"), (req, res) => {
     });
 });
 
+// Check a pickup code (FR-25). Only a Ready order can be collected, and each code works once.
 app.post("/pickup/verify", requireRole("KitchenStaff", "BusinessOwner"), (req, res) => {
     const orders = readData("orders");
 
