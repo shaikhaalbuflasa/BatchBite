@@ -5,6 +5,7 @@
   "description": "BatchBite - preorder and production platform for small food businesses (SWEN 360)",
   "scripts": {
     "postinstall": "npm install --prefix backend",
-    "start": "node backend/server.js"
+    "start": "node backend/server.js",
+    "test": "npm test --prefix backend"
   }
 }
