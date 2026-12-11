@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test --experimental-test-coverage --test-coverage-include=server.js --test-coverage-include=storage.js \"tests/*.test.js\""
   },
   "keywords": [],
   "author": "",
