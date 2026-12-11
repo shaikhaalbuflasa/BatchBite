@@ -16,7 +16,8 @@ const allowedFiles = [
     "sessions"
 ];
 
-const dataDir = path.join(__dirname, "data");
+// BATCHBITE_DATA_DIR lets the automated tests use a throwaway data folder
+const dataDir = process.env.BATCHBITE_DATA_DIR || path.join(__dirname, "data");
 const templateDir = path.join(__dirname, "data-template");
 
 // First run: create the data folder from data-template, so no copy step is needed.
@@ -46,7 +47,7 @@ function readData(fileName) {
         throw new Error("Invalid data file");
     }
 
-    const filePath = path.join(__dirname, "data", fileName + ".json");
+    const filePath = path.join(dataDir, fileName + ".json");
 
     const data = fs.readFileSync(filePath, "utf8");
 
@@ -58,7 +59,7 @@ function writeData(fileName, data) {
         throw new Error("Invalid data file");
     }
 
-    const filePath = path.join(__dirname, "data", fileName + ".json");
+    const filePath = path.join(dataDir, fileName + ".json");
 
     fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
 }
