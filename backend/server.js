@@ -3263,7 +3263,12 @@ app.delete("/stockHolds/:id", requireRole("Customer"), (req, res) => {
 
 const PORT = Number(process.env.PORT) || 3000;
 
-app.listen(PORT, () => {
+// Helpers exported for the automated tests in backend/tests
+module.exports = { app, hashPassword, checkPassword, slotMinutes, slotTimeProblem, safeUser };
+
+// Start the server only when this file is run directly (npm start),
+// not when the tests load it.
+if (require.main === module) app.listen(PORT, () => {
     console.log("BatchBite is running.");
     console.log("Open http://localhost:" + PORT + " in your browser.");
     console.log("Keep this window open while you use the app. Press Ctrl+C to stop.");
